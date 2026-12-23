@@ -59,24 +59,34 @@ class HeatingSchedule:
     def get_most_recent_setpoint_of_type(self, setpoint_type):
         return [d for d in self.__chrono() if d.setpoint_type == setpoint_type][-1]
 
-    def get_current_setpoint(self):
+    def get_current_setpoint(self, heatpump_setpoint=None):
         now = datetime.datetime.now(tz=pytz.timezone("Europe/Brussels"))
+
+        eligible_types = (
+            SetpointDto.SetpointType.RAISE,
+            SetpointDto.SetpointType.DROP,
+            SetpointDto.SetpointType.RAISE_BUFFER,
+        )
+
         past_setpoints = [
             sp
             for sp in self.__chrono()
-            if sp.timestamp <= now
-            and sp.setpoint_type
-            in (
-                SetpointDto.SetpointType.RAISE,
-                SetpointDto.SetpointType.DROP,
-                SetpointDto.SetpointType.RAISE_BUFFER,
-            )
+            if sp.timestamp <= now and sp.setpoint_type in eligible_types
         ]
 
-        if len(past_setpoints) > 0:
-            return past_setpoints[-1]
-        else:
-            return None
+        for sp in reversed(past_setpoints):
+            # A DROP that is at or above the heat-pump target would raise it.
+            # Ignore that point and fall back to the preceding schedule point.
+            if (
+                heatpump_setpoint is not None
+                and sp.setpoint_type == SetpointDto.SetpointType.DROP
+                and sp.setpoint >= heatpump_setpoint
+            ):
+                continue
+
+            return sp
+
+        return None
 
     def get_current_state(self):
         now = datetime.datetime.now(tz=pytz.timezone("Europe/Brussels"))
@@ -570,7 +580,6 @@ class HeatingService:
             await self.plan()
 
         current_state = self.heating_plan.get_current_state()
-        current_setpoint = self.heating_plan.get_current_setpoint()
 
         state_setpoint, heatpump_setpoint = await asyncio.gather(
             HeatingSetpoint.from_zone('zone1'),
@@ -578,6 +587,9 @@ class HeatingService:
         )
 
         heatpump_setpoint = heatpump_setpoint.heating
+        current_setpoint = self.heating_plan.get_current_setpoint(
+            heatpump_setpoint=heatpump_setpoint
+        )
 
         if state_setpoint is None:
             state_setpoint = HeatingSetpoint('zone1', heatpump_setpoint)
