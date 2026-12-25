@@ -10,7 +10,7 @@ aiosqlite==0.22.1
     # via -r requirements.in
 anyio==4.16.0
     # via httpx
-apscheduler==3.11.3
+apscheduler==3.11.4
     # via -r requirements.in
 blinker==1.9.0
     # via
@@ -43,9 +43,9 @@ hypercorn==0.18.0
     # via
     #   -r requirements.in
     #   quart
-hyperframe==6.1.0
+hyperframe==6.2.1
     # via h2
-idna==3.20
+idna==3.22
     # via
     #   anyio
     #   httpx
